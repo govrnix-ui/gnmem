@@ -21,6 +21,19 @@ curl -LO https://raw.githubusercontent.com/snap-research/locomo/main/data/locomo
 python experiments/run_all.py locomo10.json results/
 ```
 
+### End-to-end QA accuracy (needs your own LLM API key)
+
+```bash
+pip install anthropic            # or: pip install openai
+export ANTHROPIC_API_KEY=...     # set in your shell; never commit it
+python experiments/qa_eval.py locomo10.json results/qa --provider anthropic --model claude-haiku-5-5 --dry-run
+python experiments/qa_eval.py locomo10.json results/qa --provider anthropic --model claude-haiku-5-5
+```
+
+The reader answers each of the 1,531 questions from the BM25 top-10 turns, and from the whole
+conversation for the first two conversations (the full-context baseline, `--full-convs`). Answers are
+scored by token F1 and by an LLM judge. Interrupted runs resume. Edit `PRICES` in the script for a cost estimate.
+
 Requires git >= 2.30. Results in the paper were produced on a 2-vCPU Intel Xeon @ 2.30 GHz
 cloud VM, Python 3.13, git 2.43.0. LoCoMo is released by its authors under its own licence and is not redistributed here.
 
