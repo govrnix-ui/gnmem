@@ -30,10 +30,11 @@ def turn_text(date, t):
     return s
 
 
-def build(sample, root):
-    stores = {"git-notes": GitNotesStore(os.path.join(root, "git")),
-              "jsonl": JSONLStore(os.path.join(root, "m.jsonl")),
-              "sqlite": SQLiteStore(os.path.join(root, "m.db"))}
+def build(sample, root, only=None):
+    stores = {"git-notes": lambda: GitNotesStore(os.path.join(root, "git")),
+              "jsonl": lambda: JSONLStore(os.path.join(root, "m.jsonl")),
+              "sqlite": lambda: SQLiteStore(os.path.join(root, "m.db"))}
+    stores = {n: f() for n, f in stores.items() if only is None or n in only}
     for i, date, turns in sessions(sample["conversation"]):
         c = stores["git-notes"].new_session(f"session {i}")
         recs = [{"id": t["dia_id"], "text": turn_text(date, t), "meta": {"session": i}} for t in turns]
@@ -47,9 +48,10 @@ def run(data_path, out_dir, seed=0):
     rows, parity, ctx = [], [], []
     methods = {"BM25": BM25, "TF-IDF": TFIDF, "LSA-128": LSA, "Hybrid (BM25+LSA, RRF)": Hybrid}
     for sample in D:
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
             stores = build(sample, root)
             recs = {n: sorted(s.records(), key=lambda r: r.id) for n, s in stores.items()}
+            stores["sqlite"].close()
         base = recs["git-notes"]
         for n in ("jsonl", "sqlite"):
             parity.append(int([(r.id, r.text) for r in recs[n]] == [(r.id, r.text) for r in base]))

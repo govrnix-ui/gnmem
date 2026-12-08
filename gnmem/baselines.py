@@ -40,3 +40,6 @@ class SQLiteStore:
 
     def records(self) -> list[Record]:
         return [Record(i, t, json.loads(m), s) for i, t, m, s in self.db.execute("select * from mem")]
+
+    def close(self) -> None:
+        self.db.close()

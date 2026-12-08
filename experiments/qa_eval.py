@@ -104,8 +104,8 @@ class Provider:
 def items(D, k, full_convs):
     """Yield (key, condition, question record, context string)."""
     for ci, sample in enumerate(D):
-        with tempfile.TemporaryDirectory() as root:
-            recs = sorted(build(sample, root)["git-notes"].records(), key=lambda r: r.id)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+            recs = sorted(build(sample, root, only={"git-notes"})["git-notes"].records(), key=lambda r: r.id)
         ids = [r.id for r in recs]; pos = {d: i for i, d in enumerate(ids)}; docs = [r.text for r in recs]
         order_all = sorted(range(len(recs)), key=lambda i: (int(ids[i][1:].split(":")[0]), int(ids[i].split(":")[1])))
         full_ctx = "\n".join(docs[i] for i in order_all)
