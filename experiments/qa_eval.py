@@ -132,11 +132,11 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="count items and estimate tokens and cost, call nothing")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    D = json.load(open(a.data))
+    D = json.load(open(a.data, encoding="utf-8"))
     raw = os.path.join(a.out, "qa_raw.jsonl")
     done = set()
     if os.path.exists(raw):
-        for line in open(raw):
+        for line in open(raw, encoding="utf-8"):
             d = json.loads(line); done.add((d["key"], d["condition"]))
     todo = [it for it in items(D, a.k, a.full_convs) if (it[0], it[1]) not in done]
     if a.limit:
@@ -149,7 +149,7 @@ def main():
     if a.dry_run:
         return
     llm = Provider(a.provider, a.model)
-    with open(raw, "a") as f:
+    with open(raw, "a", encoding="utf-8") as f:
         for n, (key, cond, conv, q, ctx) in enumerate(todo, 1):
             pred = llm(READER.format(ctx=ctx, q=q["question"]))
             gold = str(q.get("answer", ""))

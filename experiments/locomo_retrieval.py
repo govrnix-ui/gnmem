@@ -43,7 +43,7 @@ def build(sample, root):
 
 
 def run(data_path, out_dir, seed=0):
-    D = json.load(open(data_path))
+    D = json.load(open(data_path, encoding="utf-8"))
     rows, parity, ctx = [], [], []
     methods = {"BM25": BM25, "TF-IDF": TFIDF, "LSA-128": LSA, "Hybrid (BM25+LSA, RRF)": Hybrid}
     for sample in D:

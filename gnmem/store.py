@@ -43,7 +43,7 @@ class GitNotesStore:
     def git(self, *args: str, input: str | None = None, env: dict | None = None) -> str:
         e = dict(os.environ, **_ENV, **(env or {}))
         r = subprocess.run(["git", "-C", self.path, *args], input=input,
-                           capture_output=True, text=True, env=e)
+                           capture_output=True, text=True, encoding="utf-8", env=e)
         if r.returncode != 0:
             raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
         return r.stdout
