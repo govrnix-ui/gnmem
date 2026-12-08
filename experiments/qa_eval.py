@@ -77,8 +77,11 @@ class Provider:
         for attempt in range(6):
             try:
                 return self._call(prompt, max_tokens)
+            except (TypeError, ValueError, KeyError):  # programming errors: never retry
+                raise
             except Exception as e:  # rate limits, transient errors
-                if attempt == 5:
+                status = getattr(e, "status_code", None)
+                if attempt == 5 or status in (400, 401, 403, 404):
                     raise
                 time.sleep(2 ** attempt)
 
@@ -90,11 +93,11 @@ class Provider:
             m = re.search(r"Excerpts:\n(.*)", prompt)
             return (m.group(1).split(": ", 1)[-1] if m else "unknown")[:60]
         if self.provider == "anthropic":
-            r = self.c.messages.create(model=self.model, max_tokens=max_tokens, temperature=0,
+            r = self.c.messages.create(model=self.model, max_tokens=max_tokens,
                                        messages=[{"role": "user", "content": prompt}])
             self.tin += r.usage.input_tokens; self.tout += r.usage.output_tokens
             return "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()
-        r = self.c.chat.completions.create(model=self.model, max_tokens=max_tokens, temperature=0,
+        r = self.c.chat.completions.create(model=self.model, max_completion_tokens=max_tokens,
                                            messages=[{"role": "user", "content": prompt}])
         self.tin += r.usage.prompt_tokens; self.tout += r.usage.completion_tokens
         return r.choices[0].message.content.strip()
