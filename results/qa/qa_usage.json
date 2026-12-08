@@ -1,0 +1,6 @@
+{
+ "model": "claude-haiku-5-5",
+ "provider": "anthropic",
+ "input_tokens": 8339570,
+ "output_tokens": 229955
+}
