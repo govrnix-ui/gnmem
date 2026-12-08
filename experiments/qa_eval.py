@@ -43,6 +43,19 @@ def _norm(s):
     return s.split()
 
 
+def clean(pred):
+    """Strip markdown emphasis and take the first line (the short answer)."""
+    s = re.sub(r"[*_`#]+", "", str(pred)).strip()
+    return s.splitlines()[0].strip() if s else ""
+
+
+def verdict_ok(v):
+    v = str(v).upper()
+    if re.search(r"\b(WRONG|INCORRECT)\b", v):
+        return 0
+    return int(bool(re.search(r"\bCORRECT\b", v)))
+
+
 def f1(pred, gold):
     p, g = _norm(pred), _norm(gold)
     common = collections.Counter(p) & collections.Counter(g)
@@ -62,6 +75,7 @@ PRICES = {  # USD per million tokens (input, output); edit to match your provide
 class Provider:
     def __init__(self, provider, model):
         self.provider, self.model, self.tin, self.tout = provider, model, 0, 0
+        self.last_stop = None
         if provider == "anthropic":
             import anthropic
             self.c = anthropic.Anthropic()
@@ -73,7 +87,7 @@ class Provider:
         else:
             raise ValueError(provider)
 
-    def __call__(self, prompt, max_tokens=64):
+    def __call__(self, prompt, max_tokens=1024):
         for attempt in range(6):
             try:
                 return self._call(prompt, max_tokens)
@@ -96,11 +110,13 @@ class Provider:
             r = self.c.messages.create(model=self.model, max_tokens=max_tokens,
                                        messages=[{"role": "user", "content": prompt}])
             self.tin += r.usage.input_tokens; self.tout += r.usage.output_tokens
+            self.last_stop = getattr(r, "stop_reason", None)
             return "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()
         r = self.c.chat.completions.create(model=self.model, max_completion_tokens=max_tokens,
                                            messages=[{"role": "user", "content": prompt}])
         self.tin += r.usage.prompt_tokens; self.tout += r.usage.completion_tokens
-        return r.choices[0].message.content.strip()
+        self.last_stop = r.choices[0].finish_reason
+        return (r.choices[0].message.content or "").strip()
 
 
 # ---------------------------------------------------------------- main
@@ -152,18 +168,25 @@ def main():
     if a.dry_run:
         return
     llm = Provider(a.provider, a.model)
+    empty = 0
     with open(raw, "a", encoding="utf-8") as f:
         for n, (key, cond, conv, q, ctx) in enumerate(todo, 1):
-            pred = llm(READER.format(ctx=ctx, q=q["question"]))
+            raw_pred = llm(READER.format(ctx=ctx, q=q["question"]))
+            stop = llm.last_stop
+            pred = clean(raw_pred)
+            empty += pred == ""
             gold = str(q.get("answer", ""))
-            verdict = llm(JUDGE.format(q=q["question"], gold=gold, pred=pred), max_tokens=5)
+            verdict = llm(JUDGE.format(q=q["question"], gold=gold, pred=pred), max_tokens=256)
             f.write(json.dumps({"key": key, "condition": cond, "conv": conv, "category": CAT[q["category"]],
-                                "question": q["question"], "gold": gold, "pred": pred, "f1": f1(pred, gold),
-                                "judge": int(verdict.strip().upper().startswith("CORRECT")),
-                                "ctx_words": len(ctx.split())}) + "\n")
+                                "question": q["question"], "gold": gold, "pred": pred, "raw_pred": raw_pred,
+                                "stop_reason": stop, "verdict": verdict, "f1": f1(pred, gold),
+                                "judge": verdict_ok(verdict), "ctx_words": len(ctx.split())}, ensure_ascii=False) + "\n")
             f.flush()
+            if n >= 20 and empty / n > 0.05:
+                sys.exit(f"Stopping: {empty} of {n} answers came back empty (last stop_reason: {stop}). "
+                         "Paste this message to get the script fixed; nothing more will be charged.")
             if n % 50 == 0:
-                print(f"{n}/{len(todo)}  tokens in {llm.tin:,} out {llm.tout:,}", flush=True)
+                print(f"{n}/{len(todo)}  tokens in {llm.tin:,} out {llm.tout:,}  empty answers {empty}", flush=True)
     summarize(raw, a.out, llm, a.model)
 
 
